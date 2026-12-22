@@ -1,0 +1,101 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/assets/schema_models.json",
+    "title": "Association models (--models)",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "meta": [
+                    "model"
+                ]
+            },
+            "trait": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9._]*$",
+                "description": "Column of the phenotype table",
+                "meta": [
+                    "trait"
+                ]
+            },
+            "covariates": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._@^;]+$",
+                "description": "Separated by ;. A name followed by ^2 adds the squared, centred value. @cells adds five blood cell fractions",
+                "meta": [
+                    "covariates"
+                ]
+            },
+            "engine": {
+                "type": "string",
+                "enum": [
+                    "ols",
+                    "limma",
+                    "mixed"
+                ],
+                "meta": [
+                    "engine"
+                ]
+            },
+            "scale": {
+                "type": "string",
+                "enum": [
+                    "beta",
+                    "M"
+                ],
+                "meta": [
+                    "scale"
+                ]
+            },
+            "block": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9._]*$",
+                "description": "Person identifier for engine mixed",
+                "meta": [
+                    "block"
+                ]
+            },
+            "stratum_column": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9._]*$",
+                "meta": [
+                    "stratum_column"
+                ]
+            },
+            "strata": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.;-]+$",
+                "description": "Values of stratum_column to analyse, separated by ;",
+                "meta": [
+                    "strata"
+                ]
+            },
+            "cohorts": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.;-]+$",
+                "description": "Cohorts that this model is limited to, separated by ;",
+                "meta": [
+                    "cohorts"
+                ]
+            }
+        },
+        "required": [
+            "model",
+            "trait"
+        ],
+        "dependentRequired": {
+            "stratum_column": [
+                "strata"
+            ],
+            "strata": [
+                "stratum_column"
+            ]
+        }
+    },
+    "uniqueEntries": [
+        "model"
+    ]
+}

@@ -1,0 +1,4 @@
+model,trait,covariates,engine,stratum_column,strata
+carrier,carrier,age;age^2;sex;@cells,ols,group,G1;G2
+gene,carrier_gene,age;sex,limma,,
+rare,rare,age;sex,ols,,

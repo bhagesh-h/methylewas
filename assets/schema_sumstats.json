@@ -1,0 +1,47 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/assets/schema_sumstats.json",
+    "title": "Summary statistics (--sumstats)",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "cohort": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "meta": [
+                    "cohort"
+                ]
+            },
+            "stratum": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "meta": [
+                    "stratum"
+                ]
+            },
+            "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "meta": [
+                    "model"
+                ]
+            },
+            "stats": {
+                "type": "string",
+                "description": "Tab-separated: cpg, beta, se; optional p, n, n_cases"
+            }
+        },
+        "required": [
+            "cohort",
+            "stratum",
+            "model",
+            "stats"
+        ]
+    },
+    "uniqueEntries": [
+        "cohort",
+        "stratum",
+        "model"
+    ]
+}

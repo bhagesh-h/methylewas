@@ -1,0 +1,76 @@
+nextflow_pipeline {
+
+    name "Pipeline on synthetic data"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("beta values and statistics, with replication") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assert workflow.success
+            // 2 cohorts x (2 strata of one model + 2 other models); one model has too few cases in both cohorts
+            assert workflow.trace.succeeded().findAll { it.name.contains(':EWAS') }.size() == 8
+            assertAll(
+                { assert file("$outputDir/ewas").list().findAll { it.endsWith('.stats.tsv.gz') }.size() == 6 },
+                { assert path("$outputDir/ewas/ONE__all__rare.info.tsv").text.contains('skipped: too few cases') },
+                // The replication cohort is not part of the discovery meta-analysis
+                { assert !path("$outputDir/meta/carrier.meta_summary.tsv").text.contains('REP') },
+                { assert path("$outputDir/meta_replication/carrier.meta_summary.tsv").text.contains('REP.all') },
+                { assert path("$outputDir/replicate/carrier.replication_summary.tsv").readLines().size() == 2 },
+                // 60 CpGs have a planted effect of -0.05
+                {
+                    def lines = path("$outputDir/replicate/carrier.replication_summary.tsv").readLines()*.split('\t')
+                    def row = [ lines[0], lines[1] ].transpose().collectEntries()
+                    assert row.discovery_hits.toInteger() >= 60 && row.discovery_hits.toInteger() <= 75
+                    assert row.replicated.toInteger() >= 57
+                },
+                // The outcome changes by 0.8 per unit of methylation for 3 of the 5 CpGs with instruments
+                {
+                    def mr = path("$outputDir/mr/carrier__synthetic.mr.tsv").readLines().drop(1)*.split('\t')
+                    assert mr.size() == 5
+                    assert mr.findAll { it[11].toDouble() < 0.05 && Math.abs(it[4].toDouble() - 0.8) < 0.05 }.size() == 3
+                    assert mr.findAll { it[6].toDouble() > 0.05 }.size() == 2
+                },
+                { assert file("$outputDir/report/methylewas_report.html").length() > 50000 }
+            )
+        }
+    }
+
+    test("no data given") {
+
+        when {
+            params {
+                outdir     = "$outputDir"
+                betas      = null
+                sumstats   = null
+                replication_cohorts = null
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('No data given') }
+        }
+    }
+
+    test("unknown replication cohort") {
+
+        when {
+            params {
+                outdir              = "$outputDir"
+                replication_cohorts = 'NOPE'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('names a cohort without data: NOPE') }
+        }
+    }
+}

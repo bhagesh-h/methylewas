@@ -1,0 +1,55 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/assets/schema_input.json",
+    "title": "IDAT samplesheet (--input)",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "sample must be set and must not contain spaces",
+                "meta": [
+                    "sample"
+                ]
+            },
+            "cohort": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "errorMessage": "cohort may hold letters, digits, dots and hyphens",
+                "meta": [
+                    "cohort"
+                ]
+            },
+            "idat_red": {
+                "type": "string",
+                "pattern": "^\\S+_Red\\.idat(\\.gz)?$"
+            },
+            "idat_grn": {
+                "type": "string",
+                "pattern": "^\\S+_Grn\\.idat(\\.gz)?$"
+            },
+            "reported_sex": {
+                "type": "string",
+                "enum": [
+                    "M",
+                    "F"
+                ],
+                "description": "Optional; compared with the sex predicted from the array",
+                "meta": [
+                    "reported_sex"
+                ]
+            }
+        },
+        "required": [
+            "sample",
+            "cohort",
+            "idat_red",
+            "idat_grn"
+        ]
+    },
+    "uniqueEntries": [
+        "sample"
+    ]
+}

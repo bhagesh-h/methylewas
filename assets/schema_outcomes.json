@@ -1,0 +1,15 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/assets/schema_outcomes.json",
+    "title": "Outcomes for Mendelian randomization (--mr_outcomes)",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "name": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$", "meta": ["name"] },
+            "gwas": { "type": "string", "description": "Tab-separated: chr, pos, ea, oa, eaf, beta, se, p" }
+        },
+        "required": ["name", "gwas"]
+    },
+    "uniqueEntries": ["name"]
+}

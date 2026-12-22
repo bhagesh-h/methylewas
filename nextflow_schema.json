@@ -1,0 +1,382 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/nextflow_schema.json",
+    "title": "bhagesh-h/methylewas pipeline parameters",
+    "description": "Epigenome-wide association studies from raw Illumina methylation arrays or cohort summary statistics, with inflation control, meta-analysis, replication and functional annotation",
+    "type": "object",
+    "$defs": {
+        "input_output_options": {
+            "title": "Input/output options",
+            "type": "object",
+            "fa_icon": "fas fa-terminal",
+            "description": "Define where the pipeline should find input data and save output data.",
+            "required": [
+                "outdir"
+            ],
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "CSV with the raw arrays: sample, cohort, idat_red, idat_grn, reported_sex (optional).",
+                    "schema": "assets/schema_input.json",
+                    "mimetype": "text/csv"
+                },
+                "betas": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "CSV with normalised beta values per cohort: cohort, beta (R matrix, .rds), cells (optional).",
+                    "schema": "assets/schema_betas.json",
+                    "mimetype": "text/csv"
+                },
+                "sumstats": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "CSV with finished EWAS statistics: cohort, stratum, model, stats.",
+                    "schema": "assets/schema_sumstats.json",
+                    "mimetype": "text/csv",
+                    "help_text": "These files enter at the inflation step. Columns: cpg, beta, se; optional p, n, n_cases."
+                },
+                "phenotypes": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Tab-separated phenotype table with one row per sample. The column sample is required."
+                },
+                "models": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "CSV with one association model per row: model, trait, covariates, engine, scale, block, stratum_column, strata, cohorts.",
+                    "schema": "assets/schema_models.json",
+                    "mimetype": "text/csv"
+                },
+                "replication_cohorts": {
+                    "type": "string",
+                    "description": "Cohorts used for replication only, separated by commas. All other cohorts are discovery cohorts."
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "The output directory where the results will be saved. You have to use absolute paths to storage on Cloud infrastructure.",
+                    "fa_icon": "fas fa-folder-open"
+                }
+            }
+        },
+        "preprocessing_options": {
+            "title": "Preprocessing",
+            "type": "object",
+            "description": "From IDAT files to filtered beta values.",
+            "default": "",
+            "properties": {
+                "norm": {
+                    "type": "string",
+                    "default": "noob",
+                    "description": "Normalisation.",
+                    "enum": [
+                        "raw",
+                        "noob",
+                        "swan",
+                        "noob_bmiq",
+                        "dasen"
+                    ]
+                },
+                "detp": {
+                    "type": "number",
+                    "default": 0.01,
+                    "description": "A value with a detection P above this is set to missing.",
+                    "minimum": 0,
+                    "maximum": 1
+                },
+                "max_sample_fail": {
+                    "type": "number",
+                    "default": 0.01,
+                    "description": "Largest fraction of failed probes in a sample.",
+                    "minimum": 0,
+                    "maximum": 1
+                },
+                "max_probe_fail": {
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "Largest fraction of samples in which a probe may fail.",
+                    "minimum": 0,
+                    "maximum": 1
+                },
+                "min_intensity": {
+                    "type": "number",
+                    "default": 10.5,
+                    "description": "Smallest median log2 intensity, methylated and unmethylated channel.",
+                    "minimum": 0
+                },
+                "probe_mask": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Probe manifest with the columns probeID and MASK_general (Zhou et al. 2017)."
+                },
+                "keep_sex_chr": {
+                    "type": "boolean",
+                    "description": "Keep probes on chromosomes X and Y."
+                },
+                "cell_types": {
+                    "type": "string",
+                    "default": "houseman",
+                    "description": "Blood cell fractions from the arrays, or none.",
+                    "enum": [
+                        "houseman",
+                        "none"
+                    ]
+                }
+            }
+        },
+        "association_options": {
+            "title": "Association and meta-analysis",
+            "type": "object",
+            "description": "EWAS, inflation and meta-analysis.",
+            "default": "",
+            "properties": {
+                "min_cases": {
+                    "type": "integer",
+                    "default": 5,
+                    "description": "Smallest number of cases, and of controls, for a yes/no trait. A smaller stratum is skipped and listed in the report.",
+                    "minimum": 2
+                },
+                "correction": {
+                    "type": "string",
+                    "default": "bacon",
+                    "description": "Correction for inflation.",
+                    "enum": [
+                        "none",
+                        "lambda",
+                        "bacon"
+                    ]
+                },
+                "lambda_threshold": {
+                    "type": "number",
+                    "default": 1,
+                    "description": "With --correction lambda: standard errors are only corrected when lambda is above this.",
+                    "minimum": 0
+                },
+                "meta_probes": {
+                    "type": "string",
+                    "default": "all",
+                    "description": "CpGs in the meta-analysis: measured in any cohort, or in every cohort.",
+                    "enum": [
+                        "all",
+                        "shared"
+                    ]
+                },
+                "min_cohorts": {
+                    "type": "integer",
+                    "default": 2,
+                    "description": "Smallest number of cohort strata with a value for a CpG.",
+                    "minimum": 1
+                },
+                "hit_threshold": {
+                    "type": "string",
+                    "default": "fdr",
+                    "description": "Significance rule: fdr (below 0.05), bonferroni (0.05 / tested CpGs) or a P value such as 1e-7.",
+                    "pattern": "^(fdr|bonferroni|[0-9.]+(e-?[0-9]+)?)$"
+                }
+            }
+        },
+        "annotation_options": {
+            "title": "Annotation",
+            "type": "object",
+            "description": "What the associated CpGs have in common.",
+            "default": "",
+            "properties": {
+                "skip_go": {
+                    "type": "boolean",
+                    "description": "Do not run the gene ontology test (missMethyl)."
+                },
+                "ewas_catalog": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "EWAS Catalog results file."
+                },
+                "ewas_catalog_studies": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "EWAS Catalog studies file."
+                }
+            }
+        },
+        "mr_options": {
+            "title": "Mendelian randomization",
+            "type": "object",
+            "description": "Runs when mqtl, mr_outcomes and ld_panel are given.",
+            "default": "",
+            "properties": {
+                "mqtl": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "cis-mQTL statistics: cpg, chr, pos, ea, oa, eaf, beta, se, p (tab-separated)."
+                },
+                "mr_outcomes": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "CSV with the outcomes: name, gwas.",
+                    "schema": "assets/schema_outcomes.json",
+                    "mimetype": "text/csv"
+                },
+                "ld_panel": {
+                    "type": "string",
+                    "description": "Prefix of the PLINK bed, bim and fam files of the reference panel. Same genome build as the mQTLs and the outcomes."
+                },
+                "mr_p_mqtl": {
+                    "type": "number",
+                    "default": 5e-08,
+                    "description": "Largest P value of an instrument."
+                },
+                "mr_r2": {
+                    "type": "number",
+                    "default": 0.01,
+                    "description": "Largest r2 between two instruments of a CpG."
+                }
+            }
+        },
+        "generic_options": {
+            "title": "Generic options",
+            "type": "object",
+            "fa_icon": "fas fa-file-import",
+            "description": "Less common options for the pipeline, typically set in a config file.",
+            "help_text": "These options are common to all nf-core pipelines and allow you to customise some of the core preferences for how the pipeline runs.\n\nTypically these options would be set in a Nextflow config file loaded for all pipeline runs, such as `~/.nextflow/config`.",
+            "properties": {
+                "version": {
+                    "type": "boolean",
+                    "description": "Display version and exit.",
+                    "fa_icon": "fas fa-question-circle",
+                    "hidden": true
+                },
+                "publish_dir_mode": {
+                    "type": "string",
+                    "default": "copy",
+                    "description": "Method used to save pipeline results to output directory.",
+                    "help_text": "The Nextflow `publishDir` option specifies which intermediate files should be saved to the output directory. This option tells the pipeline what method should be used to move these files. See [Nextflow docs](https://www.nextflow.io/docs/latest/process.html#publishdir) for details.",
+                    "fa_icon": "fas fa-copy",
+                    "enum": [
+                        "symlink",
+                        "rellink",
+                        "link",
+                        "copy",
+                        "copyNoFollow",
+                        "move"
+                    ],
+                    "hidden": true
+                },
+                "monochrome_logs": {
+                    "type": "boolean",
+                    "description": "Do not use coloured log outputs.",
+                    "fa_icon": "fas fa-palette",
+                    "hidden": true
+                },
+                "validate_params": {
+                    "type": "boolean",
+                    "description": "Boolean whether to validate parameters against the schema at runtime",
+                    "default": true,
+                    "fa_icon": "fas fa-check-square",
+                    "hidden": true
+                },
+                "trace_report_suffix": {
+                    "type": "string",
+                    "fa_icon": "far fa-calendar",
+                    "description": "Suffix to add to the trace report filename. Default is the date and time in the format yyyy-MM-dd_HH-mm-ss.",
+                    "hidden": true
+                },
+                "help": {
+                    "type": [
+                        "boolean",
+                        "string"
+                    ],
+                    "description": "Display the help message."
+                },
+                "help_full": {
+                    "type": "boolean",
+                    "description": "Display the full detailed help message."
+                },
+                "show_hidden": {
+                    "type": "boolean",
+                    "description": "Display hidden parameters in the help message (only works when --help or --help_full are provided)."
+                }
+            }
+        },
+        "institutional_config_options": {
+            "title": "Institutional config options",
+            "type": "object",
+            "fa_icon": "fas fa-university",
+            "description": "Parameters used to describe centralised config profiles. These should not be edited.",
+            "help_text": "The centralised nf-core configuration profiles use a handful of pipeline parameters to describe themselves. This information is then printed to the Nextflow log when you run a pipeline. You should not need to change these values when you run a pipeline.",
+            "properties": {
+                "custom_config_version": {
+                    "type": "string",
+                    "description": "Git commit id for Institutional configs.",
+                    "default": "master",
+                    "hidden": true,
+                    "fa_icon": "fas fa-users-cog"
+                },
+                "custom_config_base": {
+                    "type": "string",
+                    "description": "Base directory for Institutional configs.",
+                    "default": "https://raw.githubusercontent.com/nf-core/configs/master",
+                    "hidden": true,
+                    "help_text": "If you're running offline, Nextflow will not be able to fetch the institutional config files from the internet. If you don't need them, then this is not a problem. If you do need them, you should download the files from the repo and tell Nextflow where to find them with this parameter.",
+                    "fa_icon": "fas fa-users-cog"
+                },
+                "config_profile_name": {
+                    "type": "string",
+                    "description": "Institutional config name.",
+                    "hidden": true,
+                    "fa_icon": "fas fa-users-cog"
+                },
+                "config_profile_description": {
+                    "type": "string",
+                    "description": "Institutional config description.",
+                    "hidden": true,
+                    "fa_icon": "fas fa-users-cog"
+                },
+                "config_profile_contact": {
+                    "type": "string",
+                    "description": "Institutional config contact information.",
+                    "hidden": true,
+                    "fa_icon": "fas fa-users-cog"
+                },
+                "config_profile_url": {
+                    "type": "string",
+                    "description": "Institutional config URL link.",
+                    "hidden": true,
+                    "fa_icon": "fas fa-users-cog"
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/preprocessing_options"
+        },
+        {
+            "$ref": "#/$defs/association_options"
+        },
+        {
+            "$ref": "#/$defs/annotation_options"
+        },
+        {
+            "$ref": "#/$defs/mr_options"
+        },
+        {
+            "$ref": "#/$defs/generic_options"
+        },
+        {
+            "$ref": "#/$defs/institutional_config_options"
+        }
+    ]
+}

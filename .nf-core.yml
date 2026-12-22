@@ -1,0 +1,59 @@
+repository_type: pipeline
+
+nf_core_version: 4.2.2
+
+lint:
+  files_unchanged:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-methylewas_logo_light.png
+    - docs/images/nf-core-methylewas_logo_light.png
+    - docs/images/nf-core-methylewas_logo_dark.png
+    - .github/ISSUE_TEMPLATE/bug_report.yml
+    - .github/PULL_REQUEST_TEMPLATE.md
+    - assets/email_template.txt
+    - docs/README.md
+    - .prettierignore
+    - .prettierignore
+    - docs/CONTRIBUTING.md
+    - assets/sendmail_template.txt
+  nextflow_config:
+    - manifest.name
+    - manifest.homePage
+  multiqc_config: false
+  files_exist:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-methylewas_logo_light.png
+    - docs/images/nf-core-methylewas_logo_light.png
+    - docs/images/nf-core-methylewas_logo_dark.png
+    - .github/ISSUE_TEMPLATE/config.yml
+    - .github/workflows/awstest.yml
+    - .github/workflows/awsfulltest.yml
+    - assets/email_template.html
+    - assets/sendmail_template.txt
+    - assets/email_template.txt
+    - conf/igenomes.config
+    - conf/igenomes_ignored.config
+    - assets/multiqc_config.yml
+
+template:
+  org: bhagesh-h
+  name: methylewas
+  description: Epigenome-wide association studies from raw Illumina methylation arrays
+    or cohort summary statistics, with inflation control, meta-analysis, replication,
+    functional annotation and Mendelian randomization
+  author: bhagesh-h
+  version: 0.1.0dev
+  force: true
+  skip_features:
+    - igenomes
+    - fastqc
+    - gpu
+    - codespaces
+    - email
+    - adaptivecard
+    - slackreport
+    - gitpod
+    - rocrate
+    - multiqc
+    - seqera_platform
+  is_nfcore: false

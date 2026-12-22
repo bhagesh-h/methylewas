@@ -1,0 +1,175 @@
+---
+title: "Epigenome-wide association study"
+output:
+  html_document:
+    theme: null
+    highlight: null
+    toc: true
+    self_contained: true
+    md_extensions: "-smart"
+params:
+  tables: tables
+  settings: settings.json
+---
+
+```{css, echo = FALSE}
+body { font: 16px/1.5 system-ui, sans-serif; color: #191919; background: #ffffff; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.5rem; border-bottom: 1px solid #e4e4e4; padding-bottom: .3rem; }
+p, li { max-width: 75ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; margin: 1rem 0; }
+th, td { padding: .3rem .7rem; border-bottom: 1px solid #e4e4e4; text-align: left; white-space: nowrap; }
+th { color: #666666; font-weight: 600; }
+td { font-variant-numeric: tabular-nums; }
+img { max-width: 100%; height: auto; }
+```
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, dpi = 150, fig.width = 8, fig.height = 4.5)
+library(data.table)
+library(ggplot2)
+settings <- jsonlite::fromJSON(params$settings)
+ls_tab <- function(suffix) list.files(params$tables, paste0(gsub(".", "\\.", suffix, fixed = TRUE), "$"), full.names = TRUE)
+read_all <- function(suffix) {
+    f <- ls_tab(suffix)
+    if (length(f)) rbindlist(lapply(f, function(x) { d <- fread(x); if (nrow(d)) d[, file_id := sub(paste0(".", sub("^[._]", "", suffix)), "", basename(x), fixed = TRUE)]; d }), fill = TRUE) else NULL
+}
+blue <- "#257de0"; orange <- "#f47230"; ink <- "#191919"; muted <- "#666666"
+theme_set(theme_minimal(base_size = 12) + theme(
+    text = element_text(colour = ink), axis.text = element_text(colour = muted), axis.title = element_text(colour = muted),
+    panel.grid.minor = element_blank(), panel.grid.major = element_line(colour = "#ececec", linewidth = .3),
+    legend.position = "top", legend.justification = "left", strip.text = element_text(hjust = 0, face = "bold")))
+p_format <- function(x) ifelse(is.na(x), "", ifelse(x < 1e-300, "< 1e-300", ifelse(x < 1e-3, formatC(x, format = "e", digits = 1), formatC(x, format = "f", digits = 3))))
+show <- function(d, p = character(), digits = 3, ...) {
+    d <- as.data.frame(d)
+    for (v in intersect(p, names(d))) d[[v]] <- p_format(as.numeric(d[[v]]))
+    for (v in setdiff(names(d)[vapply(d, is.integer, NA)], p)) d[[v]] <- ifelse(is.na(d[[v]]), "", formatC(d[[v]], big.mark = ",", format = "d"))
+    options(knitr.kable.NA = "")
+    cat('\n\n<div class="scroll">\n\n', knitr::kable(d, format = "html", digits = digits, row.names = FALSE, ...), "\n\n</div>\n\n", sep = "")
+}
+info <- read_all(".info.tsv"); infl <- read_all(".inflation.tsv"); meta <- read_all(".meta_summary.tsv")
+repl <- read_all(".replication_summary.tsv"); qc <- read_all("_sample_qc.tsv"); probes <- read_all("_probe_filter.tsv")
+context <- read_all(".context.tsv"); go <- read_all(".go.tsv.gz"); ct <- read_all(".ewas_catalog.tsv.gz"); hits <- read_all(".hits.tsv.gz")
+stats_files <- ls_tab(".meta.tsv.gz")
+```
+
+The effect is the difference in methylation (beta value, 0 to 1) per unit of the trait. For a yes/no trait it is
+cases minus controls. FDR is the false discovery rate of Benjamini and Hochberg.
+
+## Results
+
+```{r meta, results = "asis"}
+show(meta[, .(Model = model, `Cohort strata` = gsub(",", ", ", inputs), CpGs = cpgs, `Lambda` = lambda, `FDR < 0.05` = hits_fdr, `Bonferroni` = hits_bonferroni,
+              `P < 1e-7` = hits_1e7, `Higher` = up, `Lower` = down, `Heterogeneous` = hits_het)])
+cat("Higher and Lower split the CpGs with FDR < 0.05 by direction. Heterogeneous counts those with a Cochran Q test P < 0.05.\n")
+```
+
+```{r volcano, fig.height = 1 + 3.6 * ceiling(length(stats_files) / 2)}
+v <- rbindlist(lapply(stats_files, function(f) {
+    d <- fread(f, select = c("cpg", "beta", "p", "fdr"))
+    # Every hit is drawn; the other CpGs are thinned, because they overlap
+    d <- d[fdr < .05 | p < 1e-3 | seq_len(.N) %% 20 == 0]
+    d[, model := sub(".meta.tsv.gz", "", basename(f), fixed = TRUE)]
+}))
+v[, Result := factor(ifelse(fdr >= .05, "FDR 0.05 or more", ifelse(beta > 0, "Higher", "Lower")), c("Higher", "Lower", "FDR 0.05 or more"))]
+ggplot(v[order(-p)], aes(beta, -log10(pmax(p, 1e-300)), colour = Result)) + geom_point(size = .7, alpha = .7) + facet_wrap(~model, ncol = 2, scales = "free") +
+    scale_colour_manual(values = c(Higher = orange, Lower = blue, `FDR 0.05 or more` = "#c4c4c4"), name = NULL, drop = FALSE) +
+    guides(colour = guide_legend(override.aes = list(size = 3, alpha = 1))) +
+    labs(x = "Methylation difference (beta value)", y = expression(-log[10](P)))
+```
+
+CpGs with P above 0.001 are thinned to 1 in 20 in the plot.
+
+```{r top, results = "asis"}
+if (!is.null(hits) && nrow(hits)) for (m in unique(hits$file_id)) {
+    cat("\n\n### Strongest CpGs, ", m, "\n", sep = "")
+    show(head(hits[file_id == m], 15)[, .(CpG = cpg, Gene = substr(gene, 1, 30), Position = paste0(chr, ":", pos), Effect = beta, SE = se, P = p, FDR = fdr, Direction = direction, `Heterogeneity P` = het_p)],
+         p = c("P", "FDR", "Heterogeneity P"), digits = 4)
+}
+```
+
+## Association models
+
+```{r info, results = "asis"}
+if (is.null(info)) cat("No EWAS was run; the analysis started from summary statistics.\n") else
+    show(info[, .(Cohort = cohort, Stratum = stratum, Model = model, Status = status, Samples = n, Cases = n_cases, CpGs = if ("cpgs" %in% names(info)) cpgs else NA_integer_,
+                  Formula = if ("formula" %in% names(info)) formula else NA_character_)])
+```
+
+## Inflation
+
+Lambda is the median test statistic divided by its expected value. It also rises when many CpGs are truly associated
+([van Iterson 2017](https://doi.org/10.1186/s13059-016-1131-9)), which is expected for somatic mutations in
+DNA methylation genes. The bacon columns estimate inflation and bias from the bulk of the distribution.
+
+```{r inflation, results = "asis"}
+show(infl[, .(Cohort = cohort, Stratum = stratum, Model = model, CpGs = cpgs, Lambda = lambda, `Bacon inflation` = bacon_inflation, `Bacon bias` = bacon_bias,
+              `Repeated CpGs` = repeated_cpgs, Correction = correction, `Lambda after` = lambda_after, `FDR < 0.05` = hits_fdr)])
+```
+
+```{r qq, fig.height = 1 + 3.6 * ceiling(length(stats_files) / 2)}
+q <- rbindlist(lapply(stats_files, function(f) {
+    p <- sort(fread(f, select = "p")$p); n <- length(p)
+    i <- unique(c(seq_len(min(n, 2000)), round(exp(seq(log(1), log(n), length.out = 2000)))))
+    data.table(model = sub(".meta.tsv.gz", "", basename(f), fixed = TRUE), expected = -log10(ppoints(n))[i], observed = -log10(pmax(p[i], 1e-300)))
+}))
+ggplot(q, aes(expected, observed)) + geom_abline(linetype = "42", colour = muted, linewidth = .5) + geom_point(size = 1, colour = blue) +
+    facet_wrap(~model, ncol = 2, scales = "free") + labs(x = expression("Expected "*-log[10](P)), y = expression("Observed "*-log[10](P)), subtitle = "Meta-analysis. Dashed line: no association")
+```
+
+```{r replication, results = "asis"}
+if (!is.null(repl)) {
+    cat("\n## Replication\n\nA CpG replicates when its FDR among the followed-up CpGs is below 0.05 and the effect has the same direction ([Uddin 2022](https://doi.org/10.1038/s41467-022-33093-3)).\n")
+    show(repl[, .(Model = model, `Discovery CpGs` = discovery_hits, Tested = tested, Replicated = replicated, Rate = rate, `Same direction` = same_direction, `Correlation of z, all CpGs` = z_correlation_all, `Correlation of z, discovery CpGs` = z_correlation_hits)])
+}
+```
+
+```{r qc, results = "asis"}
+if (!is.null(qc)) {
+    cat("\n## Array quality\n")
+    show(qc[, .(Arrays = .N, Failed = sum(status == "FAIL"), `Low intensity` = sum(low_intensity), `Low detection` = sum(low_detection), `Sex mismatch` = sum(sex_mismatch)), by = .(Cohort = cohort)])
+    show(probes[order(cohort, -probes), .(Cohort = cohort, Probe = reason, Count = probes)])
+}
+```
+
+```{r intensity, eval = !is.null(qc), fig.height = 4.5}
+if (!is.null(qc)) ggplot(qc, aes(median_meth, median_unmeth, colour = status == "FAIL")) + geom_point(size = 2, alpha = .8) + facet_wrap(~cohort) +
+    geom_vline(xintercept = settings$min_intensity, linetype = "42", colour = muted) + geom_hline(yintercept = settings$min_intensity, linetype = "42", colour = muted) +
+    scale_colour_manual(values = c(`FALSE` = blue, `TRUE` = orange), labels = c(`FALSE` = "Kept", `TRUE` = "Failed"), name = NULL) +
+    labs(x = "Median methylated intensity (log2)", y = "Median unmethylated intensity (log2)", subtitle = paste("Dashed lines: smallest accepted intensity,", settings$min_intensity))
+```
+
+## Annotation
+
+```{r context, results = "asis"}
+if (!is.null(context) && nrow(context)) {
+    cat("Position relative to CpG islands, two-sided Fisher test against all tested CpGs.\n")
+    show(context[, .(Model = file_id, CpGs = set, Context = context, `In hits` = hits, `All hits` = hits_total, `Background share` = background, `Odds ratio` = odds_ratio, P = p)], p = "P")
+} else cat("Too few associated CpGs for an enrichment test.\n")
+top_n <- function(d, k) d[d[, .I[seq_len(min(.N, k))], by = file_id]$V1]
+if (!is.null(go) && nrow(go)) {
+    cat("\n\n### Gene ontology\n\nmissMethyl corrects for the number of probes per gene ([Maksimovic 2021](https://doi.org/10.1186/s13059-021-02388-x)).\n")
+    show(top_n(go, 10)[, .(Model = file_id, Ontology = ontology, Term = term, Genes = n, `With a hit` = de, P = p, FDR = fdr)], p = c("P", "FDR"))
+}
+if (!is.null(ct) && nrow(ct)) {
+    cat("\n\n### Traits in the EWAS Catalog\n\nOne-sided test for shared CpGs ([Battram 2022](https://doi.org/10.12688/wellcomeopenres.17598.2)). Studies of blood overlap for reasons other than the trait, such as age, smoking and cell composition.\n")
+    show(top_n(ct, 10)[, .(Model = file_id, Trait = substr(trait, 1, 60), `Trait CpGs` = trait_cpgs, Shared = overlap, `Odds ratio` = odds_ratio, P = p, `Bonferroni P` = p_bonferroni)], p = c("P", "Bonferroni P"))
+}
+```
+
+```{r mr, results = "asis"}
+mr <- read_all(".mr.tsv")
+if (!is.null(mr) && nrow(mr)) {
+    cat("\n## Mendelian randomization\n\nThe effect is the change in the outcome (log odds for a disease) per unit of methylation (0 to 1), or per standard deviation when the mQTL study reports that. A result shows that genetic effects on the CpG and on the outcome agree. It does not prove causation: CpGs and traits often share genetic variants, but only a minority of these cases reflect a causal effect ([Min 2021](https://doi.org/10.1038/s41588-021-00923-x)).\n")
+    show(mr[, .(CpGs = .N, `FDR < 0.05` = sum(fdr < .05), `of these with 1 SNP` = sum(fdr < .05 & snps == 1), `of these failing Q or Egger` = sum(fdr < .05 & ((!is.na(q_p) & q_p < .05) | (!is.na(egger_intercept_p) & egger_intercept_p < .05)))), by = .(`Model and outcome` = file_id)])
+    show(top_n(mr, 15)[, .(`Model and outcome` = file_id, CpG = cpg, Method = method, SNPs = snps, Effect = beta, SE = se, P = p, FDR = fdr, `Q test P` = q_p, `Egger intercept P` = egger_intercept_p, `Smallest F` = min_f)], p = c("P", "FDR", "Q test P", "Egger intercept P"))
+}
+```
+
+## Settings
+
+```{r settings, results = "asis"}
+s <- unlist(lapply(settings, function(x) if (is.null(x)) "" else as.character(x)))
+show(data.frame(Setting = names(s), Value = unname(s)))
+```

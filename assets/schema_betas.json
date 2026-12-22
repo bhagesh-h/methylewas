@@ -1,0 +1,34 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/bhagesh-h/methylewas/main/assets/schema_betas.json",
+    "title": "Normalised beta values (--betas)",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "cohort": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+$",
+                "meta": [
+                    "cohort"
+                ]
+            },
+            "beta": {
+                "type": "string",
+                "pattern": "^\\S+\\.rds$",
+                "description": "R matrix, CpGs in rows and samples in columns, values between 0 and 1"
+            },
+            "cells": {
+                "type": "string",
+                "description": "Optional table: sample, CD8T, CD4T, NK, Bcell, Mono, Gran"
+            }
+        },
+        "required": [
+            "cohort",
+            "beta"
+        ]
+    },
+    "uniqueEntries": [
+        "cohort"
+    ]
+}

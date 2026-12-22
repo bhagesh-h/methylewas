@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs Nextflow or nf-test in a container, so that only Docker is needed on the host.
+#
+#   dev/nf nextflow run . -profile docker --outdir <OUTDIR> ...
+#   dev/nf nf-test test
+#
+# Read from the untracked file .nfdev.env, or from the environment:
+#   NFDEV_OUT_ROOT   absolute path of the output folder (required). Work files and caches go to .nfdev/ in the repository
+#   NFDEV_DATA_DIRS  absolute paths mounted read-only, separated by colons
+#   NFDEV_IMAGE      image with Nextflow, nf-test, nf-core tools and the Docker client (docker/dev)
+#   NFDEV_MEMORY_GB  memory for all tasks together (default 40)
+set -euo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -f "${repo}/.nfdev.env" ]]; then source "${repo}/.nfdev.env"; fi
+: "${NFDEV_OUT_ROOT:?set NFDEV_OUT_ROOT in .nfdev.env}"
+image="${NFDEV_IMAGE:-methylewas-dev:0.1.0}"
+state="${repo}/.nfdev"
+mkdir -p "${state}/home" "${state}/nxf"
+printf "executor.memory = '%s GB'\nprocess.resourceLimits = [ memory: %s.GB ]\n" "${NFDEV_MEMORY_GB:-40}" "${NFDEV_MEMORY_GB:-40}" > "${state}/nxf/config"
+# The same absolute paths inside and outside, because the Docker daemon of the host mounts them for the tasks
+mounts=(-v "${repo}:${repo}" -v "${NFDEV_OUT_ROOT}:${NFDEV_OUT_ROOT}")
+IFS=':' read -r -a data <<< "${NFDEV_DATA_DIRS:-}"
+for d in "${data[@]}"; do [[ -n "${d}" ]] && mounts+=(-v "${d}:${d}:ro"); done
+exec docker run --rm --init --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
+    -v /var/run/docker.sock:/var/run/docker.sock "${mounts[@]}" -w "${NFDEV_WORKDIR:-${repo}}" \
+    -e HOME="${state}/home" -e NXF_HOME="${state}/nxf" -e NXF_ANSI_LOG=false -e NXF_OPTS="-Xms512m -Xmx4g" \
+    -e NXF_WORK="${state}/work" -e NXF_LOG_FILE="${state}/nextflow.log" -e NXF_CACHE_DIR="${state}/cache" -e NFT_WORKDIR="${state}/nf-test" \
+    "${image}" "$@"

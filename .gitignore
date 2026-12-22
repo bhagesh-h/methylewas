@@ -1,0 +1,33 @@
+# Assistant files and local workspace rules
+.claude/
+.claude*
+CLAUDE*.md
+claude*
+.mcp.json
+instructions.md
+
+# Private planning and reference material
+todo*
+ref/
+research/
+.nfdev.env
+
+# Nextflow
+.nextflow*
+work/
+results/
+.nf-test/
+.nf-test*.log
+null/
+
+# Data never goes into git
+*.idat
+*.idat.gz
+*.Rdata
+*.rds
+*.xlsx
+.env
+.DS_Store
+__pycache__/
+.nfdev/
+!tests/data/*.rds

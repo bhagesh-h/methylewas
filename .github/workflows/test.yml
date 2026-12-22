@@ -1,0 +1,29 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nf-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: Build the images
+        run: |
+          docker build -t methylewas-r:0.1.0 docker/r
+          docker build -t methylewas-dev:0.1.0 docker/dev
+      - name: Lint and test
+        env:
+          NFDEV_OUT_ROOT: ${{ github.workspace }}/.nfdev/results
+          NFDEV_MEMORY_GB: 12
+        run: |
+          mkdir -p "$NFDEV_OUT_ROOT"
+          dev/nf nextflow lint main.nf workflows subworkflows/local modules/local
+          dev/nf nf-test test
