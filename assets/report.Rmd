@@ -6,7 +6,6 @@ output:
     highlight: null
     toc: true
     self_contained: true
-    md_extensions: "-smart"
 params:
   tables: tables
   settings: settings.json
@@ -46,7 +45,8 @@ show <- function(d, p = character(), digits = 3, ...) {
     for (v in intersect(p, names(d))) d[[v]] <- p_format(as.numeric(d[[v]]))
     for (v in setdiff(names(d)[vapply(d, is.integer, NA)], p)) d[[v]] <- ifelse(is.na(d[[v]]), "", formatC(d[[v]], big.mark = ",", format = "d"))
     options(knitr.kable.NA = "")
-    cat('\n\n<div class="scroll">\n\n', knitr::kable(d, format = "html", digits = digits, row.names = FALSE, ...), "\n\n</div>\n\n", sep = "")
+    # A raw block, because pandoc would read a cell with a single - as a list
+    cat('\n\n```{=html}\n<div class="scroll">\n', knitr::kable(d, format = "html", digits = digits, row.names = FALSE, ...), "\n</div>\n```\n\n", sep = "")
 }
 info <- read_all(".info.tsv"); infl <- read_all(".inflation.tsv"); meta <- read_all(".meta_summary.tsv")
 repl <- read_all(".replication_summary.tsv"); qc <- read_all("_sample_qc.tsv"); probes <- read_all("_probe_filter.tsv")
